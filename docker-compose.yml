@@ -1,0 +1,54 @@
+name: py-todo
+
+services:
+  py-postgres:
+    image: postgres:17-alpine
+    container_name: ${POSTGRES_CONTAINER:-py-postgres}
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    volumes:
+      - py-postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"']
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  py-port-forwarder:
+    image: alpine/socat:1.8.0.3
+    container_name: ${PORT_FORWARDER_CONTAINER}
+    command: ['tcp-listen:5432,fork,reuseaddr', 'tcp-connect:py-postgres:5432']
+    ports:
+      - '127.0.0.1:${POSTGRES_PORT}:5432'
+    depends_on:
+      py-postgres:
+        condition: service_healthy
+
+  py-todo:
+    build: .
+    container_name: ${TODO_CONTAINER}
+    dns_opt: ['timeout:1', 'attempts:1']
+    volumes:
+      - ./out/logs:/app/out/logs
+    ports:
+      - '127.0.0.1:${TODO_PORT}:5050'
+    environment:
+      - 'LOGGER_FOLDER=/app/out/logs'
+      - 'DATABASE_URL=postgresql+psycopg://${POSTGRES_USER}:${POSTGRES_PASSWORD}@py-postgres:5432/${POSTGRES_DB}'
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:5050/health', timeout=2)"
+      interval: 3s
+      timeout: 3s
+      retries: 20
+    depends_on:
+      py-postgres:
+        condition: service_healthy
+
+volumes:
+  py-postgres-data:
