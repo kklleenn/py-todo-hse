@@ -20,3 +20,17 @@ make todo-stop
 Swagger доступен на <http://127.0.0.1:5050/docs>
 
 Логи пишутся в `out/logs/`. При остановке через `make todo-stop` сохраняются последние логи
+
+## Сервисы
+
+### Пользователи
+
+Можно создать аккаунт, войти, посмотреть свой профиль и сменить пароль
+
+В Swagger сначала выполнить регистрацию `POST /api/v1/auth/register`, потом `POST /api/v1/auth/login`
+После входа придет `access_token` и `refresh_token`
+Вставить `access_token` в Authorize и выполнить `GET /api/v1/users/me`
+
+Для обновления токенов отправить `refresh_token` в `POST /api/v1/auth/refresh`
+Для смены пароля выполнить `POST /api/v1/auth/change-password`
+После смены пароля нужно войти заново
