@@ -11,6 +11,7 @@ from app.core.errors import (
     handle_validation_error,
 )
 from app.core.request_logging import RequestLoggingMiddleware, open_http_log
+from app.features.statistics.transport import router as statistics_router
 from app.features.tasks.transport import router as tasks_router
 from app.features.users.transport import router as users_router
 
@@ -35,6 +36,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.add_exception_handler(RequestValidationError, handle_validation_error)
     app.include_router(users_router, prefix="/api/v1")
     app.include_router(tasks_router, prefix="/api/v1")
+    app.include_router(statistics_router, prefix="/api/v1")
 
     @app.get("/health")
     async def health():
