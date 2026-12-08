@@ -5,38 +5,78 @@ services:
     image: postgres:17-alpine
     container_name: ${POSTGRES_CONTAINER:-py-postgres}
     environment:
-      POSTGRES_DB: ${POSTGRES_DB}
-      POSTGRES_USER: ${POSTGRES_USER}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      - "POSTGRES_DB=${POSTGRES_DB:?Set POSTGRES_DB in .env}"
+      - "POSTGRES_USER=${POSTGRES_USER:?Set POSTGRES_USER in .env}"
+      - "POSTGRES_PASSWORD=${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}"
     volumes:
       - py-postgres-data:/var/lib/postgresql/data
     healthcheck:
-      test: ['CMD-SHELL', 'pg_isready -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"']
+      test: ["CMD-SHELL", "pg_isready -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
       interval: 3s
       timeout: 3s
       retries: 20
 
   py-port-forwarder:
     image: alpine/socat:1.8.0.3
-    container_name: ${PORT_FORWARDER_CONTAINER}
-    command: ['tcp-listen:5432,fork,reuseaddr', 'tcp-connect:py-postgres:5432']
+    container_name: ${PORT_FORWARDER_CONTAINER:-py-port-forwarder}
+    command: ["tcp-listen:5432,fork,reuseaddr", "tcp-connect:py-postgres:5432"]
     ports:
-      - '127.0.0.1:${POSTGRES_PORT}:5432'
+      - "127.0.0.1:${POSTGRES_PORT:-5435}:5432"
     depends_on:
       py-postgres:
         condition: service_healthy
 
+  py-redis:
+    image: redis:7-alpine
+    container_name: ${REDIS_CONTAINER:-py-redis}
+    environment:
+      - "REDIS_PASSWORD=${REDIS_PASSWORD:-hse-py-redis-pass}"
+    command:
+      - sh
+      - -c
+      - 'exec redis-server --save "" --appendonly no --requirepass "$$REDIS_PASSWORD"'
+    healthcheck:
+      test: ["CMD-SHELL", "REDISCLI_AUTH=\"$$REDIS_PASSWORD\" redis-cli ping | grep -qx PONG"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  py-archive:
+    build: .
+    container_name: ${ARCHIVE_CONTAINER:-py-archive}
+    command: ["uvicorn", "archive.main:app", "--host", "0.0.0.0", "--port", "5051"]
+    environment:
+      - "ARCHIVE_DB=/data/archive.db"
+      - "ARCHIVE_KEY=${ARCHIVE_KEY:-hse-py-archive-key}"
+    volumes:
+      - py-archive-data:/data
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:5051/health', timeout=2)"
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
   py-todo:
     build: .
-    container_name: ${TODO_CONTAINER}
-    dns_opt: ['timeout:1', 'attempts:1']
+    container_name: ${TODO_CONTAINER:-py-todo}
+    dns_opt: ["timeout:1", "attempts:1"]
     volumes:
       - ./out/logs:/app/out/logs
     ports:
-      - '127.0.0.1:${TODO_PORT}:5050'
+      - "127.0.0.1:${TODO_PORT:-5050}:5050"
     environment:
-      - 'LOGGER_FOLDER=/app/out/logs'
-      - 'DATABASE_URL=postgresql+psycopg://${POSTGRES_USER}:${POSTGRES_PASSWORD}@py-postgres:5432/${POSTGRES_DB}'
+      - "LOGGER_FOLDER=/app/out/logs"
+      - "DATABASE_URL=postgresql+psycopg://${POSTGRES_USER:?Set POSTGRES_USER in .env}:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}@py-postgres:5432/${POSTGRES_DB:?Set POSTGRES_DB in .env}"
+      - "DEADLINE_TIMEZONE=${DEADLINE_TIMEZONE:-Asia/Yekaterinburg}"
+      - "REDIS_URL=redis://:${REDIS_PASSWORD:-hse-py-redis-pass}@py-redis:6379"
+      - "ARCHIVE_URL=http://py-archive:5051"
+      - "ARCHIVE_KEY=${ARCHIVE_KEY:-hse-py-archive-key}"
+      - "DEMO_LOGIN=${DEMO_LOGIN:-hse-py-login}"
+      - "DEMO_PASSWORD=${DEMO_PASSWORD:-hse-py-pass}"
     healthcheck:
       test:
         - CMD
@@ -49,6 +89,11 @@ services:
     depends_on:
       py-postgres:
         condition: service_healthy
+      py-redis:
+        condition: service_started
+      py-archive:
+        condition: service_healthy
 
 volumes:
   py-postgres-data:
+  py-archive-data:
