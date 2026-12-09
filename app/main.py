@@ -22,6 +22,7 @@ from app.features.statistics.transport import router as statistics_router
 from app.features.tasks.reminders import watch_deadlines
 from app.features.tasks.transport import router as tasks_router
 from app.features.users.transport import router as users_router
+from app.features.web.transport import router as web_router
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
@@ -73,6 +74,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(tasks_router, prefix="/api/v1")
     app.include_router(statistics_router, prefix="/api/v1")
     app.include_router(backup_router, prefix="/api/v1")
+    app.include_router(web_router)
 
     @app.get("/health")
     async def health():

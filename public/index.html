@@ -1,0 +1,192 @@
+<!doctype html>
+<html lang="ru" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Список дел</title>
+  <link rel="stylesheet" href="/assets/style.css?v=browser-session">
+  <script src="/assets/app.js?v=browser-session" defer></script>
+</head>
+<body data-session="starting">
+  <a class="skip-link" href="#content">К содержанию</a>
+  <svg class="icon-library" aria-hidden="true" focusable="false"
+    xmlns="http://www.w3.org/2000/svg">
+    <symbol id="icon-check" viewBox="0 0 24 24"><path d="m5 12 4 4L19 6"/></symbol>
+  </svg>
+  <aside class="sidebar">
+    <a class="brand" href="/">Список дел</a>
+    <nav id="navigation" aria-label="Разделы" hidden>
+      <a href="#tasks" data-section="tasks">Задачи</a>
+      <a href="#categories" data-section="categories">Категории</a>
+      <a href="#statistics" data-section="statistics">Статистика</a>
+      <a href="#account" data-section="account">Аккаунт</a>
+    </nav>
+    <div class="sidebar-end">
+      <label class="theme-switch">
+        <input id="light-theme" type="checkbox"> Светлая тема
+      </label>
+      <a class="api-link" href="/docs">Swagger API</a>
+    </div>
+  </aside>
+
+  <main id="content" tabindex="-1">
+    <div id="notice" role="status" aria-atomic="true"></div>
+
+    <p id="session-progress" role="status">Проверяем сессию…</p>
+    <section id="auth" class="auth-panel panel" hidden>
+      <h1 id="auth-heading" tabindex="-1">Вход</h1>
+      <form id="auth-form" aria-describedby="auth-error">
+        <fieldset id="names" hidden disabled>
+          <label>Имя <input name="first_name" required maxlength="60"
+            autocomplete="given-name"></label>
+          <label>Фамилия <input name="last_name" required maxlength="60"
+            autocomplete="family-name"></label>
+        </fieldset>
+        <label>Логин <input name="login" required minlength="3" maxlength="40"
+          pattern="[A-Za-z0-9_.\-]+" autocomplete="username"></label>
+        <label>Пароль <input name="password" type="password" required
+          minlength="8" maxlength="128" autocomplete="current-password"></label>
+        <label class="remember-option"><input name="remember_me" type="checkbox">
+          Запомнить меня на неделю
+        </label>
+        <p id="auth-error" class="form-error" role="alert"></p>
+        <div class="actions auth-actions">
+          <button id="auth-submit" class="primary">Войти</button>
+          <button id="auth-mode" type="button">Создать аккаунт</button>
+        </div>
+      </form>
+    </section>
+
+    <section id="tasks" hidden>
+      <header class="section-header">
+        <div><h1 tabindex="-1">Задачи</h1><p class="section-summary" id="task-count" role="status"></p></div>
+        <button id="new-task" class="primary" type="button">Новая задача</button>
+      </header>
+      <form id="filters" class="filters" aria-label="Фильтры задач">
+        <label>Статус <select name="completed">
+          <option value="">Все задачи</option>
+          <option value="false">В работе</option>
+          <option value="true">Выполнены</option>
+        </select></label>
+        <label>Категория <select name="category_id"></select></label>
+        <label>Порядок <select name="sort">
+          <option value="newest">Сначала новые</option>
+          <option value="priority">По приоритету</option>
+          <option value="due">По сроку</option>
+        </select></label>
+        <label>На странице <select name="limit">
+          <option value="10">10</option><option value="20">20</option>
+        </select></label>
+      </form>
+      <div id="task-results" class="list-surface">
+        <p id="tasks-feedback" class="results-feedback" role="status"></p>
+        <button id="retry-tasks" class="retry-button" type="button" hidden>Повторить загрузку</button>
+        <ul class="cards" id="task-list"></ul>
+        <div id="task-empty" class="empty-state" hidden>
+          <h2 id="empty-title"></h2>
+          <p id="empty-detail"></p>
+          <button id="reset-filters" type="button">Сбросить фильтры</button>
+        </div>
+      </div>
+      <div id="pager" class="actions" hidden>
+        <button id="previous" type="button">Назад</button>
+        <span id="page-number"></span>
+        <button id="next" type="button">Далее</button>
+      </div>
+    </section>
+
+    <section id="categories" hidden>
+      <header class="section-header"><h1 tabindex="-1">Категории</h1></header>
+      <form id="category-form" class="panel actions compact">
+        <label>Название <input name="name" required maxlength="60"></label>
+        <button class="primary">Добавить категорию</button>
+        <button type="button" id="cancel-category" hidden>Отмена</button>
+      </form>
+      <p id="categories-feedback" class="results-feedback" role="status"></p>
+      <button id="retry-categories" type="button" hidden>Повторить загрузку</button>
+      <ul id="category-list" class="cards list-surface"></ul>
+    </section>
+
+    <section id="statistics" hidden>
+      <header class="section-header"><h1 tabindex="-1">Статистика</h1></header>
+      <form id="dates" class="panel actions compact">
+        <label>Созданы с <input name="from" type="date"></label>
+        <label>Созданы по <input name="to" type="date"></label>
+        <button class="primary">Показать</button>
+      </form>
+      <p id="statistics-feedback" class="results-feedback" role="status"></p>
+      <button id="retry-statistics" type="button" hidden>Повторить загрузку</button>
+      <div id="stats-panel" class="panel stats-panel" hidden>
+        <dl id="metrics" class="metrics" aria-live="polite">
+          <div><dt>Создано</dt><dd id="metric-all">—</dd></div>
+          <div><dt>Выполнено</dt><dd id="metric-done">—</dd></div>
+          <div><dt>Доля выполнения</dt><dd id="metric-rate">—</dd></div>
+        </dl>
+        <progress id="metric-progress" max="100" aria-label="Доля выполнения"></progress>
+      </div>
+      <div id="estimate-panel" class="panel estimate-panel" hidden>
+        <h2>Прогноз выполнения</h2>
+        <p id="history-estimate" role="status"></p>
+      </div>
+    </section>
+
+    <section id="account" hidden>
+      <header class="section-header">
+        <div><h1 tabindex="-1">Аккаунт</h1><p id="profile"></p></div>
+        <button id="logout" type="button">Выйти</button>
+      </header>
+      <div class="account-grid">
+        <form id="password-form" class="panel compact">
+          <h2>Смена пароля</h2>
+          <label>Текущий пароль <input name="current_password" required
+            type="password" minlength="8" maxlength="128"
+            autocomplete="current-password"></label>
+          <label>Новый пароль <input name="new_password" required
+            type="password" minlength="8" maxlength="128"
+            autocomplete="new-password"></label>
+          <button class="primary">Сменить пароль</button>
+        </form>
+        <div class="panel compact">
+          <h2>Копии задач</h2>
+          <p>По идентификатору копии можно скачать её снова.</p>
+          <button id="backup" class="primary" type="button">Сохранить копию</button>
+          <form id="download-form">
+            <label>Идентификатор копии <input name="id" required
+              spellcheck="false" maxlength="36"></label>
+            <button>Скачать JSON</button>
+          </form>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <dialog id="task-dialog" aria-labelledby="dialog-heading">
+    <h2 id="dialog-heading">Новая задача</h2>
+    <form id="task-form" aria-describedby="dialog-error">
+      <label>Название <input name="title" maxlength="100" required autofocus></label>
+      <label>Описание <textarea name="description" rows="3" maxlength="1000"></textarea></label>
+      <label>Категория <select name="category_id"></select></label>
+      <p id="task-estimate" role="status"></p>
+      <label>Приоритет <select name="priority">
+        <option value="1">Низкий</option>
+        <option value="2" selected>Обычный</option>
+        <option value="3">Высокий</option>
+      </select></label>
+      <fieldset class="deadline-fields">
+        <legend>Срок выполнения</legend>
+        <div class="form-pair">
+          <label>Дата <input name="due_date" type="date"></label>
+          <label>Время <input name="due_time" type="time"
+            aria-describedby="deadline-help"></label>
+        </div>
+        <p id="deadline-help">Местное время. Можно указать только дату.</p>
+      </fieldset>
+      <p id="dialog-error" class="form-error" role="alert"></p>
+      <div class="actions">
+        <button class="primary">Сохранить</button>
+        <button id="close-task" type="button">Отмена</button>
+      </div>
+    </form>
+  </dialog>
+</body>
+</html>
