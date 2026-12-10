@@ -1,9 +1,22 @@
 .DEFAULT_GOAL := help
 
-.PHONY: env-up migrate-up todo-run todo-stop demo ps lint test coverage help
+.PHONY: env-up env-down env-cleanup migrate-up todo-run todo-stop demo ps lint test coverage help
 
 env-up:
 	@docker compose up --wait py-postgres py-port-forwarder
+
+env-down:
+	@docker compose down py-postgres py-port-forwarder
+
+env-cleanup:
+	@printf "Очистить все volume файлы окружения? ОПАСНОСТЬ утери данных (задачи и пользователи). [y/N]: "; \
+	read -r ans; \
+	if [ "$$ans" = "y" ]; then \
+		docker compose down --volumes --rmi local --remove-orphans && \
+		echo "Файлы окружения очищены"; \
+	else \
+		echo "Очистка окружения отменена"; \
+	fi
 
 migrate-up: env-up
 	@docker compose run --rm --build --no-deps py-todo alembic upgrade head
