@@ -1,3 +1,6 @@
+import csv
+from datetime import datetime, timedelta
+from io import StringIO
 from uuid import UUID
 
 from app.core.domain import now_utc
@@ -61,10 +64,62 @@ class TasksService:
                 raise AppError(422, "Укажите дату срока вместе со временем")
         if "due_date" in changes and changes["due_date"] is None:
             changes["due_time"] = None
+        if changes.get("due_time", task.due_time) is None:
+            if changes.get("reminder_minutes"):
+                raise AppError(422, "Для напоминаний укажите дату и время")
+            changes["reminder_minutes"] = []
         for field, value in changes.items():
             setattr(task, field, value)
         self.repository.save_task(task)
         return task
+
+    def active_reminders(self, now: datetime):
+        alerts = []
+        for task in self.repository.upcoming(now.date()):
+            deadline = datetime.combine(task.due_date, task.due_time)
+            remaining = deadline - now
+            # При входе показываем только последнее актуальное напоминание.
+            for minutes in reversed(task.reminder_minutes):
+                if timedelta() < remaining <= timedelta(minutes=minutes):
+                    alerts.append(
+                        dict(
+                            id=task.id,
+                            title=task.title,
+                            deadline=deadline,
+                            minutes=minutes,
+                        )
+                    )
+                    break
+        return alerts
+
+    def export_csv(self):
+        categories = {c.id: c.name for c in self.repository.categories()}
+        output = StringIO()
+        writer = csv.writer(output, delimiter=";")
+        writer.writerow(
+            [
+                "Название",
+                "Описание",
+                "Категория",
+                "Приоритет",
+                "Дата",
+                "Время",
+                "Выполнена",
+            ]
+        )
+        for task in self.repository.all_tasks():
+            writer.writerow(
+                [
+                    csv_text(task.title),
+                    csv_text(task.description),
+                    csv_text(categories.get(task.category_id)),
+                    task.priority,
+                    task.due_date,
+                    task.due_time,
+                    "Да" if task.completed else "Нет",
+                ]
+            )
+        return output.getvalue().encode("utf-8-sig")
 
     def set_status(self, task_id: UUID, completed: bool):
         task = self.task(task_id)
@@ -75,3 +130,10 @@ class TasksService:
             )
             self.repository.save_task(task)
         return task
+
+
+def csv_text(value: str | None):
+    # Табличные редакторы могут принять пользовательский текст за формулу.
+    if value and value.lstrip().startswith(("=", "+", "-", "@")):
+        return "'" + value
+    return value

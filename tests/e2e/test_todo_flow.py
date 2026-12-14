@@ -95,6 +95,7 @@ def test_todo_flow_over_http(tmp_path):
                 json={
                     "title": "Проверить проект",
                     "priority": 2,
+                    "reminder_minutes": [120, 60],
                     "due_date": "2027-01-03",
                     "due_time": "18:30",
                 },
@@ -103,10 +104,16 @@ def test_todo_flow_over_http(tmp_path):
             task_id = task.json()["id"]
             assert task.json()["due_time"] == "18:30:00"
 
-            listed = client.get("/api/v1/tasks", headers=headers)
+            listed = client.get(
+                "/api/v1/tasks", headers=headers, params={"search": "ПРОЕК"}
+            )
             assert listed.status_code == 200
             assert listed.json()["total"] == 1
             assert listed.json()["items"][0]["id"] == task_id
+
+            assert listed.json()["items"][0]["reminder_minutes"] == [120, 60]
+            csv = client.get("/api/v1/tasks/export.csv", headers=headers)
+            assert "Проверить проект" in csv.text
 
             completed = client.put(
                 f"/api/v1/tasks/{task_id}/status",

@@ -1,7 +1,9 @@
+from datetime import datetime
 from typing import Annotated
 from uuid import UUID
+from zoneinfo import ZoneInfo
 
-from fastapi import APIRouter, Depends, Query, Response
+from fastapi import APIRouter, Depends, Query, Request, Response
 from starlette.concurrency import run_in_threadpool
 
 from app.core.database import DB
@@ -9,6 +11,7 @@ from app.features.tasks.repository import TasksRepository
 from app.features.tasks.schemas import (
     CategoryInput,
     CategoryView,
+    ReminderView,
     TaskInput,
     TaskPage,
     TaskPatch,
@@ -76,6 +79,26 @@ async def list_tasks(
         total=total,
         limit=query.limit,
         offset=query.offset,
+    )
+
+
+@router.get("/tasks/reminders")
+async def reminders(request: Request, service: Tasks) -> list[ReminderView]:
+    zone = ZoneInfo(request.app.state.settings.deadline_timezone)
+    now = datetime.now(zone).replace(tzinfo=None)
+    return await run_in_threadpool(service.active_reminders, now)
+
+
+@router.get(
+    "/tasks/export.csv",
+    responses={200: {"content": {"text/csv": {}}}},
+    response_class=Response,
+)
+async def export_tasks(service: Tasks) -> Response:
+    return Response(
+        await run_in_threadpool(service.export_csv),
+        media_type="text/csv",
+        headers={"Content-Disposition": 'attachment; filename="tasks.csv"'},
     )
 
 

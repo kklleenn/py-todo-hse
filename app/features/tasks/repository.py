@@ -1,3 +1,4 @@
+from datetime import timedelta
 from uuid import UUID
 
 from sqlalchemy import func, select
@@ -44,8 +45,28 @@ class TasksRepository:
     def task(self, task_id: UUID):
         return self.db.scalar(self.tasks().where(Task.id == task_id))
 
+    def upcoming(self, day):
+        return self.db.scalars(
+            self.tasks().where(
+                Task.completed.is_(False),
+                Task.due_date.between(day, day + timedelta(days=1)),
+                Task.reminders.any(),
+            )
+        )
+
+    def all_tasks(self):
+        return self.db.scalars(self.tasks().order_by(Task.created_at.desc()))
+
     def page(self, query: TaskQuery):
         statement = self.tasks()
+        search = query.search.strip().lower()
+        if search:
+            statement = statement.where(
+                func.lower(Task.title).contains(search, autoescape=True)
+                | func.lower(Task.description).contains(
+                    search, autoescape=True
+                )
+            )
         if query.completed is not None:
             statement = statement.where(Task.completed == query.completed)
         if query.category_id is not None:
@@ -71,6 +92,7 @@ class TasksRepository:
     def save_task(self, task: Task):
         self.db.add(task)
         self.db.commit()
+        self.db.refresh(task)
 
     def delete(self, obj: Task | Category):
         self.db.delete(obj)

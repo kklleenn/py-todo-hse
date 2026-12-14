@@ -32,6 +32,9 @@ async function request(path, method, data, access) {
     } catch {
         throw new Error("Сервер недоступен. Проверьте соединение.");
     }
+    if (response.ok && response.headers.get("Content-Type")?.startsWith("text/csv")) {
+        return response.blob();
+    }
     const result = response.status === 204 ? null : await response.json();
     if (!response.ok) {
         const detail = result?.detail;
@@ -172,6 +175,9 @@ function setAuthMode(mode) {
 
 function showAuth() {
     tokens = null;
+    clearInterval(reminderTimer);
+    reminderRequest++;
+    element("reminders").replaceChildren();
     categories = [];
     taskRequest++;
     statisticsRequest++;
@@ -316,7 +322,7 @@ async function loadTasks() {
         offset = Math.max(0, Math.ceil(page.total / limit) - 1) * limit;
         return loadTasks();
     }
-    const hasFilters = query.completed !== "" || query.category_id !== "";
+    const hasFilters = query.search.trim() !== "" || query.completed !== "" || query.category_id !== "";
     element("task-count").textContent =
         (hasFilters ? "Найдено: " : "Всего задач: ") + page.total;
     element("pager").hidden = page.total <= limit;
@@ -328,7 +334,7 @@ async function loadTasks() {
     element("empty-title").textContent =
         hasFilters ? "Ничего не найдено" : "Задач пока нет";
     element("empty-detail").textContent = hasFilters
-        ? "Нет задач с выбранным статусом и категорией."
+        ? "Попробуйте другой запрос или сбросьте фильтры."
         : "Нажмите «Новая задача».";
     element("reset-filters").hidden = !hasFilters;
 }
@@ -403,6 +409,7 @@ function taskCard(task) {
     const status = button("", async () => {
         await api("/tasks/" + task.id + "/status", "PUT",
             {completed: !task.completed});
+        void loadReminders();
         await loadTasks();
         restoreTaskFocus(task.id);
     }, "Выполнение задачи «" + task.title + "»");
@@ -421,6 +428,7 @@ function taskCard(task) {
         const nextId = row.nextElementSibling?.dataset.taskId
             || row.previousElementSibling?.dataset.taskId;
         await api("/tasks/" + task.id, "DELETE");
+        void loadReminders();
         await loadTasks();
         restoreTaskFocus(nextId);
     }, "Удалить задачу " + task.title);
@@ -464,6 +472,9 @@ function openTask(task = null) {
             inputs[name].value = name === "due_time" ? value.slice(0, 5) : value;
         }
     }
+    element("intervals").replaceChildren();
+    for (const minutes of task?.reminder_minutes ?? []) addReminder(minutes);
+    updateReminderButton();
     element("task-dialog").showModal();
     void loadEstimate();
 }
@@ -531,6 +542,10 @@ async function showAccount() {
     const target = sectionNames.includes(section) ? section : "tasks";
     if (!location.hash) history.replaceState(null, "", "#tasks");
     await run(() => showSection(target));
+    if (tokens) {
+        void loadReminders();
+        reminderTimer = setInterval(loadReminders, 15000);
+    }
 }
 
 onSubmit("auth-form", async data => {
@@ -574,10 +589,12 @@ bindClick("retry-statistics", async () => {
     if (element("retry-statistics").hidden) element("dates").elements.from.focus();
 });
 
-element("filters").addEventListener("change", () => void run(() => {
+const filters = element("filters");
+filters.addEventListener("submit", event => event.preventDefault());
+filters.addEventListener("input", () => {
     offset = 0;
-    return loadTasks();
-}));
+    void loadTasks();
+});
 for (const [id, delta] of [["next", 1], ["previous", -1]]) {
     element(id).addEventListener("click", () => void run(async () => {
         offset += delta * Number(element("filters").elements.limit.value);
@@ -611,9 +628,13 @@ onSubmit("task-form", async data => {
         data[field] = data[field].trim() || null;
     }
     data.priority = Number(data.priority);
+    data.reminder_minutes = Array.from(element("intervals").children, row =>
+        Number(row.querySelector("input").value) * Number(row.querySelector("select").value)
+    );
     const taskId = editingTask;
     const path = taskId ? "/tasks/" + taskId : "/tasks";
     await api(path, taskId ? "PATCH" : "POST", data);
+    void loadReminders();
     if (!taskId) offset = 0;
     element("task-dialog").close();
     notify("Задача сохранена.");
@@ -650,12 +671,84 @@ onSubmit("download-form", async data => {
     const id = data.id.trim();
     const backup = await api("/backups/" + encodeURIComponent(id));
     const blob = new Blob([JSON.stringify(backup, null, 2)], {type: "application/json"});
+    download(blob, "todo-" + id + ".json");
+});
+bindClick("export", async () => download(await api("/tasks/export.csv"), "tasks.csv"));
+
+function download(blob, filename) {
     const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
     link.href = url;
-    link.download = "todo-" + id + ".json";
+    link.download = filename;
     link.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
-});
+}
+
+function updateReminderButton() {
+    element("add-reminder").disabled = element("intervals").childElementCount >= 8;
+}
+
+function addReminder(minutes) {
+    const row = text("div", "", "actions");
+    const amount = document.createElement("input");
+    const unit = document.createElement("select");
+    amount.type = "number";
+    amount.required = true;
+    amount.min = 1;
+    amount.setAttribute("aria-label", "За сколько напомнить");
+    unit.setAttribute("aria-label", "Единица времени");
+    unit.add(new Option("минут", "1"));
+    unit.add(new Option("часов", "60"));
+    unit.value = minutes % 60 ? "1" : "60";
+    amount.value = minutes / Number(unit.value);
+    const setLimit = () => { amount.max = 1440 / Number(unit.value); };
+    unit.addEventListener("change", setLimit);
+    setLimit();
+    row.append(amount, unit, button("Убрать", () => {
+        row.remove();
+        updateReminderButton();
+        element("add-reminder").focus();
+    }));
+    element("intervals").append(row);
+    updateReminderButton();
+    return amount;
+}
+
+element("add-reminder").addEventListener("click", () => addReminder(60).focus());
+
+let reminderTimer;
+let reminderRequest = 0;
+async function loadReminders() {
+    if (!tokens || document.hidden) return;
+    const serial = ++reminderRequest;
+    let alerts;
+    try {
+        alerts = await api("/tasks/reminders");
+    } catch {
+        return;
+    }
+    if (serial !== reminderRequest) return;
+    const list = element("reminders");
+    const rows = [];
+    for (const alert of alerts) {
+        const key = [alert.id, alert.deadline, alert.minutes].join("/");
+        if (sessionStorage.getItem(key)) continue;
+        const row = text("div", "", "actions");
+        row.dataset.key = key;
+        const when = alert.deadline.slice(11, 16);
+        const interval = alert.minutes % 60 ? alert.minutes + " мин" : alert.minutes / 60 + " ч";
+        const label = "Напоминание за " + interval + " · " + alert.title + " · до " + when;
+        row.append(text("strong", label), button("Скрыть", () => {
+            sessionStorage.setItem(key, "1");
+            row.remove();
+        }));
+        rows.push(row);
+    }
+    if (rows.length !== list.childElementCount ||
+        rows.some((row, i) => !row.isEqualNode(list.children[i]))) {
+        list.replaceChildren(...rows);
+    }
+}
+document.addEventListener("visibilitychange", loadReminders);
 
 void restoreAccount();
