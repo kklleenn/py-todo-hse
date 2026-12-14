@@ -12,6 +12,9 @@ def make_engine(url: str):
 
         @event.listens_for(engine, "connect")
         def enable_foreign_keys(connection, _):
+            connection.create_function(
+                "lower", 1, lambda s: s.lower() if s is not None else None
+            )
             connection.execute("PRAGMA foreign_keys = ON")
 
     return engine

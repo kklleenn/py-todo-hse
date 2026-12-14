@@ -59,7 +59,20 @@ class CategoryView(CategoryInput):
     id: UUID
 
 
+def unique_minutes(values: list[int]) -> list[int]:
+    if len(set(values)) != len(values):
+        raise ValueError("Время напоминаний не должно повторяться")
+    return sorted(values, reverse=True)
+
+
+Minutes = Annotated[int, Field(strict=True, ge=1, le=1440)]
+Reminders = Annotated[
+    list[Minutes], Field(max_length=8), AfterValidator(unique_minutes)
+]
+
+
 class TaskInput(Input):
+    reminder_minutes: Reminders = Field(default_factory=list)
     title: Title
     description: Description | None = None
     category_id: UUID | None = None
@@ -69,12 +82,15 @@ class TaskInput(Input):
 
     @model_validator(mode="after")
     def require_date_for_time(self):
+        if self.reminder_minutes and self.due_time is None:
+            raise ValueError("Для напоминаний укажите дату и время")
         if self.due_time is not None and self.due_date is None:
             raise ValueError("Укажите дату срока вместе со временем")
         return self
 
 
 class TaskPatch(Input):
+    reminder_minutes: Reminders = Field(default_factory=list)
     title: Title | None = None
     description: Description | None = None
     category_id: UUID | None = None
@@ -110,11 +126,19 @@ class TaskView(TaskInput):
 
 
 class TaskQuery(Input):
+    search: str = Field(default="", max_length=1000)
     limit: int = Field(default=20, ge=1, le=100)
     offset: int = Field(default=0, ge=0, le=2_147_483_647)
     category_id: UUID | None = None
     completed: bool | None = None
     sort: SortOrder = SortOrder.NEWEST
+
+
+class ReminderView(BaseModel):
+    id: UUID
+    title: str
+    deadline: datetime
+    minutes: int
 
 
 class TaskPage(BaseModel):

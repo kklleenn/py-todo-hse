@@ -10,7 +10,8 @@ from sqlalchemy import (
     UniqueConstraint,
     Uuid,
 )
-from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
+from sqlalchemy.ext.associationproxy import association_proxy
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
 
 class Base(DeclarativeBase):
@@ -53,7 +54,27 @@ class Category(Base):
     name_key: Mapped[str] = mapped_column(String(180))
 
 
+class TaskReminder(Base):
+    __tablename__ = "task_reminders"
+
+    task_id: Mapped[UUID] = mapped_column(
+        ForeignKey("tasks.id", ondelete="CASCADE"), primary_key=True
+    )
+    minutes: Mapped[int] = mapped_column(primary_key=True)
+
+
 class Task(Base):
+    reminders: Mapped[list[TaskReminder]] = relationship(
+        cascade="all, delete-orphan",
+        lazy="selectin",
+        order_by=TaskReminder.minutes.desc(),
+    )
+    reminder_minutes = association_proxy(
+        "reminders",
+        "minutes",
+        creator=lambda minutes: TaskReminder(minutes=minutes),
+    )
+
     __tablename__ = "tasks"
     __table_args__ = (
         CheckConstraint("priority BETWEEN 1 AND 3", name="ck_priority"),

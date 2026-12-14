@@ -30,6 +30,7 @@
   </aside>
 
   <main id="content" tabindex="-1">
+    <div id="reminders" role="status"></div>
     <div id="notice" role="status" aria-atomic="true"></div>
 
     <p id="session-progress" role="status">Проверяем сессию…</p>
@@ -60,9 +61,15 @@
     <section id="tasks" hidden>
       <header class="section-header">
         <div><h1 tabindex="-1">Задачи</h1><p class="section-summary" id="task-count" role="status"></p></div>
-        <button id="new-task" class="primary" type="button">Новая задача</button>
+        <div class="actions">
+          <button id="export" type="button">Все задачи в CSV</button>
+          <button id="new-task" class="primary" type="button">Новая задача</button>
+        </div>
       </header>
       <form id="filters" class="filters" aria-label="Фильтры задач">
+        <label class="search">Поиск
+          <input type="search" name="search" maxlength="1000" placeholder="Название или описание">
+        </label>
         <label>Статус <select name="completed">
           <option value="">Все задачи</option>
           <option value="false">В работе</option>
@@ -179,7 +186,13 @@
           <label>Время <input name="due_time" type="time"
             aria-describedby="deadline-help"></label>
         </div>
-        <p id="deadline-help">Местное время. Можно указать только дату.</p>
+        <p id="deadline-help">Для напоминаний укажите дату и время</p>
+      </fieldset>
+      <fieldset>
+        <legend>Напомнить до срока</legend>
+        <p>До 8 напоминаний, от 1 минуты до 24 часов</p>
+        <div id="intervals"></div>
+        <button id="add-reminder" type="button">Добавить напоминание</button>
       </fieldset>
       <p id="dialog-error" class="form-error" role="alert"></p>
       <div class="actions">

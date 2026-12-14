@@ -207,6 +207,17 @@ label:has(> input[type="checkbox"]) { min-height: 2.75rem; }
 .primary, .primary:hover:not(:disabled) { color: var(--on-primary); background: var(--primary); border-color: var(--primary); }
 .primary:hover:not(:disabled) { filter: brightness(.92); }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.search { grid-column: 1 / -1; }
+#intervals:empty { display: none; }
+#intervals .actions + .actions { margin-top: .5rem; }
+#intervals input, #intervals select { flex: 1 1 4rem; width: auto; }
+#reminders .actions {
+    justify-content: space-between;
+    margin-bottom: 1rem;
+    border-left: 3px solid var(--accent);
+    padding-left: .8rem;
+    overflow-wrap: anywhere;
+}
 .filters { grid-template-columns: repeat(4, minmax(0, 1fr)); margin-bottom: 1rem; gap: .8rem; }
 .form-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .8rem; }
 .deadline-fields { display: block; }
